@@ -18,26 +18,13 @@ function getGHUser(accessToken) {
     return github.call(args)
 }
 
-async function checkToken(accessToken) {
-    const args = {
-        obj: 'apps',
-        fun: 'checkToken',
-        arg: {
-            access_token: accessToken,
-            client_id: config.server.github.client
-        },
-        basicAuth: {
-            user: config.server.github.client,
-            pass: config.server.github.secret
-        }
-    }
-    const res = await github.call(args)
-    if (!res.data || (res.data && res.data.scopes && res.data.scopes.indexOf('write:repo_hook') < 0)) {
-        throw new Error('You have not enough rights to call this API')
-    }
-    return res.data
-}
-
+// Authenticates calls to the admin-only API made with a token in the request, such as
+// a personal access token. The token identifies the caller, and the caller's permission
+// on the requested repository or organization is then checked with GitHub using this
+// same token (see authenticateForAdminOnlyApi). The OAuth scopes of the token stored at
+// the user's last login are not checked any more: since the login moved to the GitHub
+// App, that token is a GitHub App user token, which has no OAuth scopes, cannot be checked
+// with the OAuth app's credentials and expires, so such calls failed for those users.
 passport.use(new Strategy(
     async (token, done) => {
         try {
@@ -49,11 +36,10 @@ passport.use(new Strategy(
             if (!dbUser) {
                 throw new Error(`Could not find user ${res.data.login} in the database`)
             }
-            const authorization = await checkToken(dbUser.token)
 
             done(null, merge(res.data, {
                 token: dbUser.token,
-                scope: authorization.scopes.toString()
+                requestToken: token
             }))
         } catch (error) {
             done(error)

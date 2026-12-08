@@ -235,6 +235,80 @@ describe('middleware:authenticateForAdminOnlyApi', () => {
         sinon.assert.notCalled(next)
     })
 
+    describe('with a token in the request', () => {
+        beforeEach(() => {
+            // As set by passports/token.js: the stored token is a GitHub App user token
+            // without OAuth scopes, the request carries the caller's own token.
+            req.user = {
+                login: 'admin_user',
+                token: 'ghu_stored_token',
+                requestToken: 'github_pat_request_token'
+            }
+        })
+
+        it('should authorize an orgId-scoped getAll with GitHub using the request token, without OAuth scopes', async () => {
+            req.args = { orgId: 12345, gist: { gist_url: 'https://gist.github.com/aaa' } }
+            utils.checkOrgAdminPermissionById.resolves({ orgId: 12345, org: 'someOrg' })
+
+            await runAndWait()
+
+            sinon.assert.calledOnce(next)
+            sinon.assert.notCalled(res.status)
+            sinon.assert.calledWith(utils.checkOrgAdminPermissionById, 12345, 'admin_user', 'github_pat_request_token')
+            sinon.assert.match(req.authorizedResource, { orgId: 12345, org: 'someOrg' })
+        })
+
+        it('should authorize an org-name-scoped getAll with GitHub using the request token', async () => {
+            req.args = { org: 'someOrg', gist: { gist_url: 'https://gist.github.com/aaa' } }
+            utils.checkOrgAdminPermission.resolves({ organization: { id: 12345 } })
+
+            await runAndWait()
+
+            sinon.assert.calledOnce(next)
+            sinon.assert.calledWith(utils.checkOrgAdminPermission, 'someOrg', 'admin_user', 'github_pat_request_token')
+        })
+
+        it('should return 403 when the caller is not an admin of the org', async () => {
+            req.args = { orgId: 12345, gist: { gist_url: 'https://gist.github.com/aaa' } }
+            utils.checkOrgAdminPermissionById.rejects(new Error('User is not an admin of this org'))
+
+            await runAndWait()
+
+            sinon.assert.calledWith(res.status, 403)
+            sinon.assert.notCalled(next)
+        })
+
+        it('should check repo-scoped requests with the request token', async () => {
+            req.args = { owner: 'org', repo: 'repo', gist: { gist_url: 'https://gist.github.com/aaa' } }
+            utils.checkRepoPushPermissionByName.resolves({ id: 999, permissions: { push: true } })
+
+            await runAndWait()
+
+            sinon.assert.calledOnce(next)
+            sinon.assert.calledWith(utils.checkRepoPushPermissionByName, 'repo', 'org', undefined, 'github_pat_request_token')
+        })
+
+        it('should not keep the request token on the user', async () => {
+            req.args = { orgId: 12345, gist: { gist_url: 'https://gist.github.com/aaa' } }
+            utils.checkOrgAdminPermissionById.resolves({ orgId: 12345, org: 'someOrg' })
+
+            await runAndWait()
+
+            sinon.assert.match(req.user.requestToken, undefined)
+            sinon.assert.match(req.user.token, 'ghu_stored_token')
+        })
+
+        it('should still refuse users who cannot be admins', async () => {
+            req.args = { orgId: 12345, gist: { gist_url: 'https://gist.github.com/aaa' } }
+            utils.couldBeAdmin.returns(false)
+
+            await runAndWait()
+
+            sinon.assert.calledWith(res.status, 403)
+            sinon.assert.notCalled(utils.checkOrgAdminPermissionById)
+        })
+    })
+
     it('should call next for a repo-scoped request from a user with push permission', async () => {
         req.args = { owner: 'org', repo: 'repo', gist: { gist_url: 'https://gist.github.com/aaa' } }
         utils.checkRepoPushPermissionByName.resolves({ id: 999, permissions: { push: true } })
