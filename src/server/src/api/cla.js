@@ -393,6 +393,15 @@ class ClaApi {
     async upload(req) {
         const signatures = req.args.signatures || []
         const uploadInitiator = req.user.login
+        const owner = req.args.owner || req.args.org
+
+        const item = await cla.getLinkedItem({
+            repo: req.args.repo,
+            owner: owner
+        })
+        if (!item) {
+            throw new Error('No linked item found for upload')
+        }
 
         const promises = signatures.map(async signature => {
             try {
@@ -400,14 +409,16 @@ class ClaApi {
                     // eslint-disable-next-line quotes
                     throw `Uploaded signature doesn't contain user name`
                 }
-                const ghUser = await getGithubUser(signature.user, req.user.token, req.args.owner)
+                const ghUser = await getGithubUser(signature.user, req.user.token, owner)
 
                 const args = {
                     repo: req.args.repo,
-                    owner: req.args.owner,
+                    owner: owner,
                     user: ghUser.login,
                     userId: ghUser.id,
-                    origin: `upload|${uploadInitiator}`
+                    origin: `upload|${uploadInitiator}`,
+                    item: item,
+                    token: item.token
                 }
                 if (signature.created_at) {
                     args.created_at = signature.created_at
@@ -416,7 +427,7 @@ class ClaApi {
                     args.custom_fields = signature.custom_fields
                 }
 
-                const signed = await cla.sign(args)
+                const signed = await cla.sign(args, item)
                 return signed
 
             } catch (error) {

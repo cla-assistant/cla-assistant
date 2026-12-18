@@ -275,7 +275,8 @@ module.controller('SettingsCtrl', ['$rootScope', '$scope', '$stateParams', '$RPC
                 modal.result.then(function (signatures) {
                     $RPCService.call('cla', 'upload', {
                         repo: linkedItem.repo,
-                        owner: linkedItem.owner || linkedItem.org,
+                        owner: linkedItem.owner,
+                        org: linkedItem.org,
                         signatures: signatures
                     }).then($scope.validateLinkedItem);
                 });

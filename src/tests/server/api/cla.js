@@ -1042,6 +1042,7 @@ describe('', () => {
 
         beforeEach(() => {
             reqArgs.cla.sign = {}
+            resp.cla.getLinkedItem = testData.repo_from_db
             req = {
                 args: {
                     repo: 'Hello-World',
@@ -1059,6 +1060,7 @@ describe('', () => {
                 repo: 'Hello-World',
                 owner: 'octocat',
                 origin: 'upload|projectOwner',
+                token: testData.repo_from_db.token,
             }
             sinon.stub(cla, 'sign').callsFake(() => {
                 return expError.cla.sign ? Promise.reject(expError.cla.sign) : Promise.resolve(reqArgs.cla.sign)
@@ -1197,6 +1199,26 @@ describe('', () => {
                     name: 'Username'
                 }
             })
+        })
+
+        it('should "sign" cla for org-linked item when org field is sent', async () => {
+            resp.cla.getLinkedItem = testData.org_from_db
+            req.args.repo = undefined
+            req.args.owner = undefined
+            req.args.org = 'octocat'
+            req.args.signatures = [{
+                user: 'one'
+            }, {
+                user: 'two'
+            }]
+
+            await cla_api.upload(req)
+            assert(github.call.called)
+            assert(cla.sign.calledWithMatch({
+                owner: 'octocat',
+                token: testData.org_from_db.token,
+            }))
+            assert(cla.sign.calledTwice)
         })
     })
 
